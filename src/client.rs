@@ -155,23 +155,27 @@ impl Builder {
         }
 
         let base_url = self.base_url.trim_end_matches('/').to_owned();
-        let allowed = reqwest::Url::parse(&base_url).is_ok_and(|url| {
+        let allowed = reqwest::Url::parse(&base_url).ok().filter(|url| {
             let local = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
             url.scheme() == "https" || (url.scheme() == "http" && local)
         });
-        if !allowed {
+        let Some(url) = allowed else {
             return fail("base_url must be an https URL");
-        }
+        };
 
-        let http = reqwest::Client::builder()
+        let mut http = reqwest::Client::builder()
             // A redirect is refused, so the key can't be sent anywhere else.
             .redirect(reqwest::redirect::Policy::none())
             .referer(false)
             .timeout(self.timeout)
             .user_agent(USER_AGENT)
-            .dns_resolver(LimitedDns::new(MAX_DNS_THREADS))
-            .build()
-            .map_err(|error| ConfigError(format!("the HTTP client could not be built: {error}")))?;
+            .dns_resolver(LimitedDns::new(MAX_DNS_THREADS));
+        // Plain http is for this machine only. A proxy from the environment
+        // would be handed the key in the clear.
+        if url.scheme() == "http" {
+            http = http.no_proxy();
+        }
+        let http = http.build().map_err(client_error)?;
 
         Ok(IpWho {
             shared: Arc::new(Shared {
@@ -192,6 +196,21 @@ impl Builder {
             }),
         })
     }
+}
+
+/// reqwest's own message is only "builder error"; the reason is in its sources.
+/// The client holds no key, so none can be in them.
+fn client_error(error: reqwest::Error) -> ConfigError {
+    let mut message = format!(
+        "the HTTP client could not be built (if this system has no CA certificates, \
+         install ca-certificates): {error}"
+    );
+    let mut source = std::error::Error::source(&error);
+    while let Some(cause) = source {
+        message.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    ConfigError(message)
 }
 
 /// The lookup layer. Add it to a `Router`; handlers then take

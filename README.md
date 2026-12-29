@@ -63,7 +63,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-**Serve the app with `into_make_service_with_connect_info::<SocketAddr>()`.** With a plain `axum::serve(listener, app)` there is no connection address: unless a trusted proxy's header or your `client_ip` gives one, every lookup answers `no_public_ip`, country rules treat the visitor as unknown, and the layer says so once through `on_error` (`no_connect_info`). In your own tests, axum's `MockConnectInfo` layer works too.
+**Serve the app with `into_make_service_with_connect_info::<SocketAddr>()`.** With a plain `axum::serve(listener, app)` there is no connection address: unless a trusted proxy's header or your `client_ip` gives one, every lookup answers `no_public_ip`, country rules treat the visitor as unknown, and the layer says so once through `on_error` (`no_connect_info`).
+
+In your own tests, add axum's `MockConnectInfo` layer after `.layer(ipwho)`. With a private address such as `127.0.0.1` nothing is sent (`error` is `no_public_ip`), so a made-up key will do:
+
+```rust,no_run
+use std::net::SocketAddr;
+
+use axum::{Router, extract::connect_info::MockConnectInfo, routing::get};
+use ipwho_axum::{ConfigError, IpWho};
+
+fn test_app() -> Result<Router, ConfigError> {
+    let ipwho = IpWho::builder().api_key("test-key").build()?;
+    let address = SocketAddr::from(([127, 0, 0, 1], 1234));
+    Ok(Router::new()
+        .route("/", get(|| async { "Home" }))
+        .layer(ipwho)
+        // Added after the lookup, so that the address is there when it runs.
+        .layer(MockConnectInfo(address)))
+}
+```
 
 What you add to the router after `.layer(ipwho)`, such as a folder of static files, gets no lookup.
 
@@ -101,6 +120,7 @@ For the whole app, add the rule before the lookup: `.layer(block_countries(["AQ"
 
 - `route_layer` covers the routes already added to that router, not its fallback, so an unknown path stays a 404.
 - `layer` covers the routes and the fallback added before it. Use it for the whole app, and on any router whose fallback serves something you guard.
+- On a router you `merge` into another, use `route_layer`. `layer` there also covers that router's default 404, which `merge` makes the whole app's (unless the app has a fallback of its own), so every unknown path meets the rule.
 - Routes added after either call are not covered.
 - With `nest`, put the rule on the inner router. A path the inner router doesn't match goes to the outer fallback, unless the inner router has its own.
 - Anything that answers before the rule runs, such as an authentication layer added outside it, is not covered.
@@ -150,6 +170,10 @@ The guide to [a visitor's real IP address](https://www.ipwho.org/guides/get-visi
 ## Lookups and caching
 
 Each new visitor address uses one lookup (IPv6 addresses in the same /64 share one). The answer is kept in memory for 24 hours, and requests that arrive together share one lookup. A restart empties the cache, and each process keeps its own; clones of one `IpWho` share it. At most 100 lookups run at once; a request that would start another does not wait, and gets the last known answer or none (`error` is `timeout`). Bots have IP addresses too, so count their traffic when you choose a plan.
+
+Certificates are checked against your system's CA certificates. A slim container image may need the `ca-certificates` package: with none, `build()` returns an error that says so.
+
+Lookups follow the `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` environment variables. The request crosses such a proxy inside TLS, so an ordinary proxy sees the host name, not your key or the visitor's address. A plain `http` `base_url` (allowed for this machine only) never uses a proxy.
 
 ## Options
 

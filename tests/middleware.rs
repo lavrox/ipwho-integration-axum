@@ -351,6 +351,26 @@ async fn a_visitor_cannot_pick_their_address_past_the_trusted_proxy() {
     assert_eq!(get_at(&two, "/", &lines).await["ip"], "8.8.4.4");
 }
 
+#[tokio::test]
+async fn a_merged_router_with_layer_brings_its_rule_to_the_default_404() {
+    let api = api(|_, _| germany()).await;
+    let shop = || Router::new().route("/shop", get(page));
+    let rule = || block_countries(["DE"]).unwrap();
+    let cases = [
+        (shop().layer(rule()), 403),
+        (shop().route_layer(rule()), 404),
+    ];
+    for (guarded, unknown) in cases {
+        let app = Router::new()
+            .route("/", get(page))
+            .merge(guarded)
+            .layer(builder(&api).build().unwrap());
+        let base = serve(app).await;
+        assert_eq!(call(&base, "/shop", &["91.0.0.1"]).await.0, 403);
+        assert_eq!(call(&base, "/nothing", &["91.0.0.1"]).await.0, unknown);
+    }
+}
+
 async fn mocked(ipwho: IpWho, peer: [u8; 4], forwarded: &str) -> Value {
     // MockConnectInfo is how an app's own tests give a request an address.
     let app = Router::new()
