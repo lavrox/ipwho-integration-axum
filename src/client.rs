@@ -399,7 +399,10 @@ impl Shared {
         }
         // Used when a new lookup can't be made, so a failure doesn't turn a
         // known country into an unknown one.
-        let known = state.entries.get(&key).and_then(|entry| entry.known.clone());
+        let known = state
+            .entries
+            .get(&key)
+            .and_then(|entry| entry.known.clone());
         let paused = state.paused.as_ref().filter(|(until, _)| *until > now);
         if let Some((_, code)) = paused {
             return Step::Done(known.unwrap_or_else(|| IpWhoInfo::failed(Some(ip), code)));

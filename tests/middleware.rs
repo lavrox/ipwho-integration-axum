@@ -465,14 +465,27 @@ type Case = (&'static str, fn() -> Answer);
 async fn failures_never_fail_the_request_and_say_why() {
     let cases: [Case; 11] = [
         ("not_found", || {
-            answer(404, json!({"success": false, "message": "Reserved range/Invalid IP address"}))
+            answer(
+                404,
+                json!({"success": false, "message": "Reserved range/Invalid IP address"}),
+            )
         }),
         ("http_404", || raw(404, "<html>not found</html>")),
-        ("invalid_api_key", || answer(401, json!({"error": "invalid_api_key"}))),
-        ("missing_entitlement", || answer(403, json!({"error": "missing_entitlement"}))),
-        ("rate_limit_exceeded", || answer(429, json!({"error": "rate_limit_exceeded"}))),
-        ("runtime_unavailable", || answer(503, json!({"error": "runtime_unavailable"}))),
-        ("http_500", || answer(500, json!({"success": false, "message": "lookup error"}))),
+        ("invalid_api_key", || {
+            answer(401, json!({"error": "invalid_api_key"}))
+        }),
+        ("missing_entitlement", || {
+            answer(403, json!({"error": "missing_entitlement"}))
+        }),
+        ("rate_limit_exceeded", || {
+            answer(429, json!({"error": "rate_limit_exceeded"}))
+        }),
+        ("runtime_unavailable", || {
+            answer(503, json!({"error": "runtime_unavailable"}))
+        }),
+        ("http_500", || {
+            answer(500, json!({"success": false, "message": "lookup error"}))
+        }),
         ("http_302", || raw(302, "")),
         ("bad_response", || raw(200, "<html>")),
         ("bad_response", || answer(200, json!({"success": true}))),
