@@ -26,10 +26,11 @@ jobs:
           key: test-${{ runner.os }}-${{ matrix.rust }}-${{ hashFiles('Cargo.toml') }}
       # A real axum app against a stand-in API. No API key, no calls to ipwho.org.
       - run: cargo test
-      - if: matrix.rust == 'stable'
-        run: cargo clippy --all-targets -- -D warnings
+      # Prints the change rustfmt would make, if any.
       - if: matrix.rust == 'stable'
         run: cargo fmt && git diff --exit-code
+      - if: matrix.rust == 'stable'
+        run: cargo clippy --all-targets -- -D warnings
       - run: cargo tree --depth 1
   package:
     runs-on: ubuntu-24.04

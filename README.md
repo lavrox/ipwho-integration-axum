@@ -63,9 +63,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-**Serve the app with `into_make_service_with_connect_info::<SocketAddr>()`.** With a plain `axum::serve(listener, app)` there is no visitor address: every lookup answers `no_public_ip`, country rules treat everyone as unknown, and the layer says so once through `on_error`. In your own tests, axum's `MockConnectInfo` layer works too.
+**Serve the app with `into_make_service_with_connect_info::<SocketAddr>()`.** With a plain `axum::serve(listener, app)` there is no connection address: unless a trusted proxy's header or your `client_ip` gives one, every lookup answers `no_public_ip`, country rules treat the visitor as unknown, and the layer says so once through `on_error` (`no_connect_info`). In your own tests, axum's `MockConnectInfo` layer works too.
 
-Whatever you add to the router after `.layer(ipwho)`, such as a folder of static files, gets no lookups and no country rules.
+What you add to the router after `.layer(ipwho)`, such as a folder of static files, gets no lookup.
 
 ## What `IpWhoInfo` holds
 

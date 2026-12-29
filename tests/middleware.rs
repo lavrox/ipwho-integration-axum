@@ -458,9 +458,12 @@ async fn client_ip_and_skip_hooks() {
 
 // ---- failures ----
 
+/// The expected `error`, and the reply that gives it.
+type Case = (&'static str, fn() -> Answer);
+
 #[tokio::test]
 async fn failures_never_fail_the_request_and_say_why() {
-    let cases: [(&str, fn() -> Answer); 11] = [
+    let cases: [Case; 11] = [
         ("not_found", || {
             answer(404, json!({"success": false, "message": "Reserved range/Invalid IP address"}))
         }),
